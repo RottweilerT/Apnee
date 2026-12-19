@@ -389,6 +389,7 @@ body.busy{cursor:progress}
       <span class="label">Réglages</span>
       <label class="switch" for="stSound"><span>Bips</span><input type="checkbox" id="stSound"></label>
       <div class="field"><label for="stVol">Volume des bips</label><div class="row" style="flex-wrap:nowrap"><input type="range" id="stVol" min="0.1" max="1" step="0.1"><button type="button" class="btn-ghost sm" id="stTest">Tester</button></div></div>
+      <div class="field"><span class="lbl" id="stToneL">Type de bip</span><div class="seg" id="stTone" role="radiogroup" aria-labelledby="stToneL"><button type="button" role="radio" data-v="normal">Normal</button><button type="button" role="radio" data-v="fort">Très aigu et puissant</button></div><small>« Très aigu et puissant » : son d'alarme à pleine puissance, pour l'entendre de loin ou à travers l'eau. Monte le volume du téléphone au maximum.</small></div>
       <label class="switch" for="stVib"><span>Vibrations</span><input type="checkbox" id="stVib"></label>
       <div class="field"><span class="lbl" id="stThemeL">Thème</span><div class="seg" id="stTheme" role="radiogroup" aria-labelledby="stThemeL"><button type="button" role="radio" data-v="auto">Automatique</button><button type="button" role="radio" data-v="light">Clair</button><button type="button" role="radio" data-v="dark">Sombre</button></div></div>
       <div class="field"><label for="stPrep">Respiration libre par défaut</label><input id="stPrep" class="num" inputmode="numeric" placeholder="1:00"><small>Utilisée au début de chaque séance.</small></div>
@@ -448,6 +449,7 @@ body.busy{cursor:progress}
     </div>
     <div class="panel stack">
       <div class="row" style="justify-content:space-between"><span class="label">Signaux sonores</span><button class="btn-ghost" id="testSnd" style="padding:6px 14px;font-size:.85rem">Écouter les bips</button></div>
+      <div class="field"><span class="lbl" id="stTone2L">Type de bip</span><div class="seg" id="stTone2" role="radiogroup" aria-labelledby="stTone2L"><button type="button" role="radio" data-v="normal">Normal</button><button type="button" role="radio" data-v="fort">Très aigu et puissant</button></div><small>« Très aigu et puissant » : son d'alarme à pleine puissance, pour l'entendre de loin ou à travers l'eau. Monte le volume du téléphone au maximum.</small></div>
       <ul class="sounds">
         <li><b>15 s avant une apnée</b><span>deux bips d'alerte</span></li>
         <li><b>3, 2, 1</b><span>un bip court par seconde</span></li>
@@ -707,18 +709,21 @@ function localAccounts(){
 const importedMap=()=>{ try{ return JSON.parse(lsGet(LS_IMP))||{}; }catch{ return {}; } };
 
 /* ---------- Réglages : gardés sur le compte (fiche users/{uid}.settings) et sur l'appareil ---------- */
-const SET_LS='apnee-reglages', S_DEF={sound:true,volume:.8,vibrate:true,theme:'auto',prep:60};
+const SET_LS='apnee-reglages', S_DEF={sound:true,volume:.8,vibrate:true,theme:'auto',prep:60,tone:'normal'};
 let S={...S_DEF}; try{ S={...S_DEF,...(JSON.parse(lsGet(SET_LS))||{})}; }catch{}
 function applyTheme(){ const r=document.documentElement; if(S.theme==='light'||S.theme==='dark') r.dataset.theme=S.theme; else delete r.dataset.theme; }
 applyTheme();
 function renderSettings(){ $('stSound').checked=S.sound; $('stVol').value=S.volume; $('stVol').disabled=!S.sound; $('stTest').disabled=!S.sound; $('stVib').checked=S.vibrate;
-  [...$('stTheme').children].forEach(b=>b.setAttribute('aria-checked',String(b.dataset.v===S.theme))); $('stPrep').value=fmt(S.prep); }
+  [...$('stTheme').children].forEach(b=>b.setAttribute('aria-checked',String(b.dataset.v===S.theme))); $('stPrep').value=fmt(S.prep);
+  ['stTone','stTone2'].forEach(id=>[...$(id).children].forEach(b=>{ b.setAttribute('aria-checked',String(b.dataset.v===(S.tone||'normal'))); b.disabled=!S.sound; })); }
 let stT=null;
 function setS(patch){ Object.assign(S,patch); lsSet(SET_LS,JSON.stringify(S)); applyTheme(); renderSettings(); $('stSaved').textContent='';
   clearTimeout(stT); stT=setTimeout(async()=>{ if(!user||!profile) return; try{ await store.saveProfile({settings:{...S}}); profile.settings={...S}; $('stSaved').textContent='Réglages enregistrés sur ton compte.'; }catch(e){ fbWarn(e); } },600); }
 $('stSound').onchange=e=>setS({sound:e.target.checked});
 $('stVol').oninput=e=>setS({volume:+e.target.value});
 $('stTest').onclick=()=>{ ensureAudio(); snd.apneaStart(); };
+['stTone','stTone2'].forEach(id=>{ $(id).onclick=e=>{ const b=e.target.closest('button[data-v]'); if(!b) return; setS({tone:b.dataset.v}); ensureAudio(); snd.apneaStart(); };
+  $(id).onkeydown=e=>{ const d=['ArrowRight','ArrowDown'].includes(e.key)?1:['ArrowLeft','ArrowUp'].includes(e.key)?-1:0; if(!d) return; e.preventDefault(); const bs=[...$(id).children], k=bs.findIndex(b=>b.dataset.v===(S.tone||'normal')), n=bs[(k+d+bs.length)%bs.length]; setS({tone:n.dataset.v}); n.focus(); }; });
 $('stVib').onchange=e=>{ setS({vibrate:e.target.checked}); if(e.target.checked) vib(80); };
 $('stTheme').onclick=e=>{ const b=e.target.closest('button[data-v]'); if(b) setS({theme:b.dataset.v}); };
 $('stTheme').onkeydown=e=>{ const bs=[...$('stTheme').children], i=bs.findIndex(b=>b.dataset.v===S.theme); const d=e.key==='ArrowRight'||e.key==='ArrowDown'?1:e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:0; if(!d) return; e.preventDefault(); const n=bs[(i+d+bs.length)%bs.length]; setS({theme:n.dataset.v}); n.focus(); };
@@ -1034,7 +1039,18 @@ const bestEver = () => sessions.reduce((m,s)=>Math.max(m,s.best||0),0);
 
 /* ---------- Séance : chrono ---------- */
 let audio=null, wake=null, run=null, raf=0;
-function beep(f=880,d=.15,v=.25){ try{ if(!audio||!S.sound) return; v=v*S.volume/.8; const o=audio.createOscillator(), g=audio.createGain(); o.frequency.value=f; o.connect(g); g.connect(audio.destination); const t=audio.currentTime; g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.001,t+d); o.start(t); o.stop(t+d); }catch{} }
+/* Bip « très aigu et puissant » : onde carrée entre 2,4 et 4,2 kHz (zone où l'oreille est la plus sensible,
+   comme les alarmes), tenue à pleine puissance puis passée dans un compresseur pour sortir le plus fort possible
+   du haut-parleur. Les notes gardent leur ordre (grave → aigu), donc chaque signal reste reconnaissable. */
+let fortOut=null;
+function fortChain(){ if(fortOut&&fortOut.context===audio) return fortOut;
+  const c=audio.createDynamicsCompressor(); c.threshold.value=-12; c.knee.value=0; c.ratio.value=20; c.attack.value=.001; c.release.value=.08;
+  const m=audio.createGain(); m.gain.value=3.2; c.connect(m); m.connect(audio.destination); fortOut=c; return c; }
+function beepFort(f,d){ const t=audio.currentTime, fp=Math.round(2400+Math.max(0,Math.min(1,(f-392)/(1319-392)))*1800), v=Math.min(1,S.volume/.8);
+  const g=audio.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+.004); g.gain.setValueAtTime(v,t+Math.max(.01,d-.02)); g.gain.linearRampToValueAtTime(0,t+d);
+  g.connect(fortChain());
+  [0,9].forEach(dt=>{ const o=audio.createOscillator(); o.type='square'; o.frequency.value=fp+dt; o.connect(g); o.start(t); o.stop(t+d+.01); }); }
+function beep(f=880,d=.15,v=.25){ try{ if(!audio||!S.sound) return; if(S.tone==='fort'){ beepFort(f,d); return; } v=v*S.volume/.8; const o=audio.createOscillator(), g=audio.createGain(); o.frequency.value=f; o.connect(g); g.connect(audio.destination); const t=audio.currentTime; g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.001,t+d); o.start(t); o.stop(t+d); }catch{} }
 function seq(notes,v=.3){ let t=0; notes.forEach(([f,d,gap])=>{ setTimeout(()=>beep(f,d,v),t*1000); t+=d+(gap??.05); }); }
 const snd = {
   apneaStart(){ beep(1046,1.1,.5); setTimeout(()=>beep(523,1.1,.25),0); vib(900); },
