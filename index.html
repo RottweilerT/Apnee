@@ -389,7 +389,7 @@ body.busy{cursor:progress}
       <span class="label">Réglages</span>
       <label class="switch" for="stSound"><span>Bips</span><input type="checkbox" id="stSound"></label>
       <div class="field"><label for="stVol">Volume des bips</label><div class="row" style="flex-wrap:nowrap"><input type="range" id="stVol" min="0.1" max="1" step="0.1"><button type="button" class="btn-ghost sm" id="stTest">Tester</button></div></div>
-      <div class="field"><span class="lbl" id="stToneL">Type de bip</span><div class="seg" id="stTone" role="radiogroup" aria-labelledby="stToneL"><button type="button" role="radio" data-v="normal">Normal</button><button type="button" role="radio" data-v="fort">Très aigu et puissant</button></div><small>« Très aigu et puissant » : son d'alarme à pleine puissance, pour l'entendre de loin ou à travers l'eau. Monte le volume du téléphone au maximum.</small></div>
+      <div class="field"><span class="lbl" id="stToneL">Type de bip</span><div class="seg" id="stTone" role="radiogroup" aria-labelledby="stToneL"><button type="button" role="radio" data-v="normal">Normal</button><button type="button" role="radio" data-v="fort">Très aigu</button><button type="button" role="radio" data-v="grave">Grave</button></div><small>« Très aigu » et « Grave » : sons d'alarme puissants, joués à pleine puissance, pour les entendre de loin ou à travers l'eau. Monte le volume du téléphone au maximum.</small></div>
       <label class="switch" for="stVib"><span>Vibrations</span><input type="checkbox" id="stVib"></label>
       <div class="field"><span class="lbl" id="stThemeL">Thème</span><div class="seg" id="stTheme" role="radiogroup" aria-labelledby="stThemeL"><button type="button" role="radio" data-v="auto">Automatique</button><button type="button" role="radio" data-v="light">Clair</button><button type="button" role="radio" data-v="dark">Sombre</button></div></div>
       <div class="field"><label for="stPrep">Respiration libre par défaut</label><input id="stPrep" class="num" inputmode="numeric" placeholder="1:00"><small>Utilisée au début de chaque séance.</small></div>
@@ -449,7 +449,7 @@ body.busy{cursor:progress}
     </div>
     <div class="panel stack">
       <div class="row" style="justify-content:space-between"><span class="label">Signaux sonores</span><button class="btn-ghost" id="testSnd" style="padding:6px 14px;font-size:.85rem">Écouter les bips</button></div>
-      <div class="field"><span class="lbl" id="stTone2L">Type de bip</span><div class="seg" id="stTone2" role="radiogroup" aria-labelledby="stTone2L"><button type="button" role="radio" data-v="normal">Normal</button><button type="button" role="radio" data-v="fort">Très aigu et puissant</button></div><small>« Très aigu et puissant » : son d'alarme à pleine puissance, pour l'entendre de loin ou à travers l'eau. Monte le volume du téléphone au maximum.</small></div>
+      <div class="field"><span class="lbl" id="stTone2L">Type de bip</span><div class="seg" id="stTone2" role="radiogroup" aria-labelledby="stTone2L"><button type="button" role="radio" data-v="normal">Normal</button><button type="button" role="radio" data-v="fort">Très aigu</button><button type="button" role="radio" data-v="grave">Grave</button></div><small>« Très aigu » et « Grave » : sons d'alarme puissants, joués à pleine puissance, pour les entendre de loin ou à travers l'eau. Monte le volume du téléphone au maximum.</small></div>
       <ul class="sounds">
         <li><b>15 s avant une apnée</b><span>deux bips d'alerte</span></li>
         <li><b>3, 2, 1</b><span>un bip court par seconde</span></li>
@@ -1050,7 +1050,14 @@ function beepFort(f,d){ const t=audio.currentTime, fp=Math.round(2400+Math.max(0
   const g=audio.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+.004); g.gain.setValueAtTime(v,t+Math.max(.01,d-.02)); g.gain.linearRampToValueAtTime(0,t+d);
   g.connect(fortChain());
   [0,9].forEach(dt=>{ const o=audio.createOscillator(); o.type='square'; o.frequency.value=fp+dt; o.connect(g); o.start(t); o.stop(t+d+.01); }); }
-function beep(f=880,d=.15,v=.25){ try{ if(!audio||!S.sound) return; if(S.tone==='fort'){ beepFort(f,d); return; } v=v*S.volume/.8; const o=audio.createOscillator(), g=audio.createGain(); o.frequency.value=f; o.connect(g); g.connect(audio.destination); const t=audio.currentTime; g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.001,t+d); o.start(t); o.stop(t+d); }catch{} }
+/* Bip « grave et puissant » : note grave de 196 à 392 Hz (sol grave à sol médium), en onde carrée + dent de scie.
+   Le haut-parleur d'un téléphone rend mal les vraies basses : ce son riche en harmoniques fait entendre la note grave
+   (l'oreille reconstitue la fondamentale) tout en restant puissant. Même compresseur que le bip aigu. */
+function beepGrave(f,d){ const t=audio.currentTime, fp=Math.round(196+Math.max(0,Math.min(1,(f-392)/(1319-392)))*196), v=Math.min(1,S.volume/.8);
+  const g=audio.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+.006); g.gain.setValueAtTime(v,t+Math.max(.012,d-.025)); g.gain.linearRampToValueAtTime(0,t+d);
+  g.connect(fortChain());
+  [['square',0],['sawtooth',2]].forEach(([ty,dt])=>{ const o=audio.createOscillator(); o.type=ty; o.frequency.value=fp+dt; o.connect(g); o.start(t); o.stop(t+d+.01); }); }
+function beep(f=880,d=.15,v=.25){ try{ if(!audio||!S.sound) return; if(S.tone==='fort'){ beepFort(f,d); return; } if(S.tone==='grave'){ beepGrave(f,d); return; } v=v*S.volume/.8; const o=audio.createOscillator(), g=audio.createGain(); o.frequency.value=f; o.connect(g); g.connect(audio.destination); const t=audio.currentTime; g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.001,t+d); o.start(t); o.stop(t+d); }catch{} }
 function seq(notes,v=.3){ let t=0; notes.forEach(([f,d,gap])=>{ setTimeout(()=>beep(f,d,v),t*1000); t+=d+(gap??.05); }); }
 const snd = {
   apneaStart(){ beep(1046,1.1,.5); setTimeout(()=>beep(523,1.1,.25),0); vib(900); },
